@@ -1,0 +1,5 @@
+dist/
+*.wixpdb
+*.user
+*.tab
+liu.box

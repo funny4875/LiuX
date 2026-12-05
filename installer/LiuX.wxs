@@ -1,0 +1,14 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+<Package Name="LiuX" Manufacturer="LiuX" Version="0.9.0" UpgradeCode="663504B6-E664-440B-B102-C84784A8F05A" Scope="perMachine">
+<MajorUpgrade DowngradeErrorMessage="A newer LiuX is installed."/><MediaTemplate EmbedCab="yes"/>
+<Icon Id="LiuIcon" SourceFile="assets/LiuX.ico"/><Property Id="ARPPRODUCTICON" Value="LiuIcon"/>
+<StandardDirectory Id="DesktopFolder"/><StandardDirectory Id="ProgramMenuFolder"/>
+<StandardDirectory Id="ProgramFiles64Folder"><Directory Id="INSTALL" Name="LiuX">
+<Component Id="App"><File Id="LiuExe" Source="dist/LiuX.exe"><Shortcut Id="DesktopLink" Directory="DesktopFolder" Name="LiuX" Advertise="yes" Icon="LiuIcon"/><Shortcut Id="MenuLink" Directory="ProgramMenuFolder" Name="LiuX" Advertise="yes" Icon="LiuIcon"/></File></Component>
+<Component Id="Controller"><File Source="dist/ProfileControl.dll"/></Component>
+<Component Id="Bridge"><File Source="dist/LiuX.Tsf.dll" SelfRegCost="1"/></Component>
+<Component Id="DataLicense"><File Source="licenses/McBopomofo.txt"/></Component>
+<Component Id="BridgeLicense"><File Source="licenses/UclLiu-MIT.txt"/></Component>
+</Directory></StandardDirectory>
+<Feature Id="Main"><ComponentRef Id="App"/><ComponentRef Id="Controller"/><ComponentRef Id="Bridge"/><ComponentRef Id="DataLicense"/><ComponentRef Id="BridgeLicense"/></Feature>
+</Package></Wix>
