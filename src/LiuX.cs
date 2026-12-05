@@ -11,6 +11,8 @@ using System.Text;
 using System.Reflection;
 using System.Globalization;
 using System.Windows.Forms;
+using System.Net;
+using System.Web.Script.Serialization;
 
 internal static class Tables
 {
@@ -150,6 +152,8 @@ internal sealed class LanguageModel
 internal sealed class PhraseModel
 {
     readonly Dictionary<string,List<string>> phrases=new Dictionary<string,List<string>>();
+    readonly Dictionary<string,List<string>> readingsBySound=new Dictionary<string,List<string>>();
+    static readonly char[] ToneKeys={'6','3','4','7'};
     readonly Dictionary<string,List<string>> singles;
     readonly LanguageModel model;
     const string Keys="1qaz2wsxedcrfv5tgbyhnujm8ik,9ol.0p;/-6347";
@@ -159,7 +163,8 @@ internal sealed class PhraseModel
     {
         singles=singleTable;
         model=language;
-        using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("BPMFMappings.txt"))
+        foreach(string resource in new[]{"BPMFMappings.txt","ChewingCommon.txt"})
+        using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream(resource))
         using(var reader=new StreamReader(stream,Encoding.UTF8))
         {
             string line;
@@ -184,50 +189,70 @@ internal sealed class PhraseModel
                 if(!valid)continue;
                 string codeKey=string.Join("|",codes);
                 List<string> words;
-                if(!phrases.TryGetValue(codeKey,out words))phrases[codeKey]=words=new List<string>();
+                if(!phrases.TryGetValue(codeKey,out words))
+                {
+                    phrases[codeKey]=words=new List<string>();
+                    string soundKey=SoundKey(codes);
+                    List<string> readings;
+                    if(!readingsBySound.TryGetValue(soundKey,out readings))
+                        readingsBySound[soundKey]=readings=new List<string>();
+                    readings.Add(codeKey);
+                }
                 if(!words.Contains(parts[0]))words.Add(parts[0]);
             }
         }
         foreach(var pair in phrases)
         {
             pair.Value.Sort((a,b)=>model.Score(b).CompareTo(model.Score(a)));
-            if(pair.Value.Count>25)pair.Value.RemoveRange(25,pair.Value.Count-25);
+
         }
     }
 
-    sealed class PathCandidate
+    static string SoundKey(IEnumerable<string> codes)
     {
-        public string Text;
-        public double Score;
+        return string.Join("|",codes.Select(code=>code.TrimEnd(ToneKeys)));
+    }
+
+    IEnumerable<string> FullPhraseCandidates(IList<string> codes,string fullKey)
+    {
+        List<string> exact;
+        if(phrases.TryGetValue(fullKey,out exact))
+        {
+            foreach(string word in exact)yield return word;
+            yield break;
+        }
+
+        List<string> readings;
+        if(!readingsBySound.TryGetValue(SoundKey(codes),out readings))yield break;
+        var alternatives=new List<string>();
+        foreach(string reading in readings)
+        {
+            if(reading==fullKey)continue;
+            string[] parts=reading.Split('|');
+            bool matches=true;
+            for(int i=0;i<codes.Count;i++)
+            {
+                if(Array.IndexOf(ToneKeys,codes[i][codes[i].Length-1])>=0 && codes[i]!=parts[i])
+                {
+                    matches=false;
+                    break;
+                }
+            }
+            if(matches)alternatives.AddRange(phrases[reading]);
+        }
+        foreach(string word in alternatives.OrderByDescending(model.Score))yield return word;
     }
 
     public List<string> Convert(IList<string> codes)
     {
-        var paths=new List<PathCandidate>[codes.Count+1];
-        paths[0]=new List<PathCandidate>{new PathCandidate{Text="",Score=0}};
-        for(int end=1;end<=codes.Count;end++)
+        if(codes.Count==0)return new List<string>();
+        string key=string.Join("|",codes);
+        if(codes.Count==1)
         {
-            var candidates=new List<PathCandidate>();
-            for(int start=Math.Max(0,end-8);start<end;start++)
-            {
-                if(paths[start]==null)continue;
-                string key=string.Join("|",codes.Skip(start).Take(end-start));
-                List<string> words;
-                bool found=end-start==1?singles.TryGetValue(key,out words):phrases.TryGetValue(key,out words);
-                if(!found)continue;
-                foreach(var path in paths[start])
-                    foreach(string word in words.Take(20))
-                    {
-                        double score=Math.Log(1.0+model.Score(word))+2.5*(end-start-1);
-                        candidates.Add(new PathCandidate{Text=path.Text+word,Score=path.Score+score});
-                    }
-            }
-            paths[end]=candidates.OrderByDescending(c=>c.Score)
-                .GroupBy(c=>c.Text).Select(g=>g.First()).Take(30).ToList();
+            List<string> words;
+            return singles.TryGetValue(key,out words)?model.Rank(key,words):new List<string>();
         }
-        string fullKey=string.Join("|",codes);
-        var result=paths[codes.Count].Select(p=>p.Text).ToList();
-        return codes.Count==1?model.Rank(fullKey,result):model.RankSequence(fullKey,result);
+        return model.RankSequence(key,FullPhraseCandidates(codes,key).Distinct().ToList());
     }
 }
 
@@ -311,7 +336,7 @@ internal sealed class InputBar : Form
             }));
         });
         callback=OnKey;
-        Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath); Text="LiuX 0.9.0"; TopMost=true; FormBorderStyle=FormBorderStyle.None;
+        Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath); Text="LiuX 0.9.1"; TopMost=true; FormBorderStyle=FormBorderStyle.None;
         StartPosition=FormStartPosition.Manual;
         AutoScaleMode=AutoScaleMode.None;
         ClientSize=new Size(700,32);
@@ -359,7 +384,7 @@ internal sealed class InputBar : Form
             transparency.DropDownItems.Add(percent+"%",null,(s,e)=>Opacity=selected/100.0);
         }
         menu.Items.Add(transparency);
-        menu.Items.Add("LiuX 0.9.0").Enabled=false; menu.Items.Add("開啟 liu.box",null,(s,e)=>{
+        menu.Items.Add("LiuX 0.9.1").Enabled=false; menu.Items.Add("開啟 liu.box",null,(s,e)=>{
             try {Process.Start("notepad.exe","\""+Path.Combine(folder,"liu.box")+"\"");}
             catch(Exception ex){MessageBox.Show(ex.Message);}
         });
@@ -417,6 +442,49 @@ internal sealed class InputBar : Form
         SetWindowPos(Handle,IntPtr.Zero,0,0,ClientSize.Width,status.Bottom,0x16);
         hook=SetWindowsHookEx(13,callback,GetModuleHandle(null),0);
         if(hook==IntPtr.Zero){MessageBox.Show(new Win32Exception().Message); Close();}
+        else CheckForUpdates();
+    }
+    void CheckForUpdates()
+    {
+        var worker=new Thread(()=>{
+            try
+            {
+                ServicePointManager.SecurityProtocol|=SecurityProtocolType.Tls12;
+                using(var client=new WebClient())
+                {
+                    client.Headers.Add("User-Agent","LiuX-Update-Check");
+                    client.Encoding=Encoding.UTF8;
+                    var json=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(client.DownloadString("https://api.github.com/repos/funny4875/LiuX/releases/latest"));
+                    Version latest;
+                    if(!Version.TryParse(Convert.ToString(json["tag_name"]).TrimStart('v','V'),out latest) || latest<=new Version(0,9,1))return;
+                    var assets=json["assets"] as System.Collections.IEnumerable;
+                    if(assets==null)return;
+                    foreach(object entry in assets)
+                    {
+                        var asset=entry as Dictionary<string,object>;
+                        if(asset==null)continue;
+                        string filename=Convert.ToString(asset["name"]),url=Convert.ToString(asset["browser_download_url"]);
+                        Uri address;
+                        if(filename!="LiuX-"+latest+"-x64.msi" || !Uri.TryCreate(url,UriKind.Absolute,out address) || address.Scheme!="https" || address.Host!="github.com" || !address.AbsolutePath.StartsWith("/funny4875/LiuX/releases/download/",StringComparison.Ordinal))continue;
+                        if(IsDisposed || !IsHandleCreated)return;
+                        BeginInvoke((Action)(()=>{
+                            if(MessageBox.Show("發現 LiuX "+latest+"，要下載並啟動安裝程式嗎？","LiuX 更新",MessageBoxButtons.YesNo,MessageBoxIcon.Information)!=DialogResult.Yes)return;
+                            var download=new Thread(()=>{
+                                try{
+                                    string downloadDirectory=Path.Combine(Path.GetTempPath(),"LiuX-update-"+Guid.NewGuid().ToString("N"));
+                                    Directory.CreateDirectory(downloadDirectory);
+                                    string destination=Path.Combine(downloadDirectory,filename);
+                                    using(var downloader=new WebClient()){downloader.Headers.Add("User-Agent","LiuX-Update-Check");downloader.DownloadFile(address,destination);}
+                                    BeginInvoke((Action)(()=>{try{Process.Start(new ProcessStartInfo("msiexec.exe","/i \""+destination+"\""){UseShellExecute=true});Close();}catch(Exception ex){MessageBox.Show(ex.Message,"LiuX 更新失敗");}}));
+                                }catch(Exception ex){if(!IsDisposed && IsHandleCreated)BeginInvoke((Action)(()=>MessageBox.Show(ex.Message,"LiuX 下載失敗")));}
+                            });download.IsBackground=true;download.Start();
+                        }));
+                        return;
+                    }
+                }
+            }
+            catch(Exception) { }
+        });worker.IsBackground=true;worker.Start();
     }
     protected override void OnFormClosed(FormClosedEventArgs e)
     { if(hook!=IntPtr.Zero) UnhookWindowsHookEx(hook); if(inlineOpen)CancelInline();tsf.Dispose();base.OnFormClosed(e); }
@@ -734,7 +802,7 @@ internal sealed class InputBar : Form
         if(english)return HandleEnglish(key);
         if(zhuyin && tsf.Failed)return false;
         if(zhuyin)return HandleZhuyin(key);
-        if(Array.IndexOf(new[]{106,107,109,110,111,186,187,188,189,190,191,192,219,220,221,222},key)>=0 ||
+        if(Array.IndexOf(new[]{106,107,109,110,111,186,187,189,191,192,219,220,221,222},key)>=0 ||
            (Down(Keys.ShiftKey) && key>=48 && key<=57))
         {
             if(buffer.Length>0)Clear();
@@ -759,6 +827,13 @@ internal sealed class InputBar : Form
         var words=Candidates();
         if(key==32 || (key>=48 && key<=57) || (key>=96 && key<=105))
         {
+            if(key==32 && (buffer=="," || buffer=="." || buffer==".."))
+            {
+                char symbol=buffer==","?'，':buffer=="."?'。':'：';
+                var symbolEvents=new[]{new NativeInput{type=1,scan=symbol,flags=4},new NativeInput{type=1,scan=symbol,flags=6}};
+                if(SendInput(2,symbolEvents,40)==2)Clear();else {notice="送字失敗";RefreshBar();}
+                return true;
+            }
             int n=page*10+(key==32?0:key>=96?key-96:key-48);
             if(words!=null && n<words.Count)
             {

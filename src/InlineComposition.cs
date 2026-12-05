@@ -11,6 +11,7 @@ internal sealed class InlineComposition
     string pending="";
     List<string> candidates=new List<string>();
     bool choosing;
+    bool manuallyChosen;
 
     public InlineComposition(Func<string,List<string>> singles,Func<IList<string>,List<string>> phrases)
     {singleLookup=singles;phraseLookup=phrases;}
@@ -55,6 +56,15 @@ internal sealed class InlineComposition
         if(words==null || words.Count==0)return false;
         editor.Insert(pending,words[0]);
         pending="";
+        if(!manuallyChosen && editor.Caret==editor.Count && editor.Count>1)
+        {
+            var whole=phraseLookup(editor.AllCodes);
+            if(whole!=null && whole.Count>0)
+            {
+                editor.SelectAll();
+                editor.ReplaceSelection(whole[0]);
+            }
+        }
         return true;
     }
 
@@ -101,9 +111,10 @@ internal sealed class InlineComposition
     {
         if(!choosing || index<0 || index>=candidates.Count)return false;
         bool changed=editor.ReplaceSelection(candidates[index]);
+        if(changed)manuallyChosen=true;
         CloseCandidates();
         return changed;
     }
     public void CloseCandidates(){choosing=false;candidates=new List<string>();}
-    public void Clear(){editor.Clear();pending="";CloseCandidates();}
+    public void Clear(){editor.Clear();pending="";manuallyChosen=false;CloseCandidates();}
 }
