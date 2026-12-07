@@ -1,4 +1,4 @@
-﻿#include "TextService.h"
+#include "TextService.h"
 #include <algorithm>
 #include <cstdio>
 #include <new>
@@ -224,6 +224,29 @@ static bool ExtractJsonString(const std::string& request, const std::string& key
             case 'n': out += '\n'; break;
             case 'r': out += '\r'; break;
             case 't': out += '\t'; break;
+            case 'b': out += '\b'; break;
+            case 'f': out += '\f'; break;
+            case 'u':
+            {
+                auto hex=[](char c)->int {return c>='0' && c<='9'?c-'0':c>='a' && c<='f'?c-'a'+10:c>='A' && c<='F'?c-'A'+10:-1;};
+                if(pos+4>=request.size())return false;
+                unsigned int cp=0;
+                for(int i=0;i<4;i++){int d=hex(request[++pos]);if(d<0)return false;cp=(cp<<4)|d;}
+                if(cp>=0xd800 && cp<=0xdbff)
+                {
+                    if(pos+6>=request.size() || request[pos+1]!='\\' || request[pos+2]!='u')return false;
+                    pos+=2;unsigned int low=0;
+                    for(int i=0;i<4;i++){int d=hex(request[++pos]);if(d<0)return false;low=(low<<4)|d;}
+                    if(low<0xdc00 || low>0xdfff)return false;
+                    cp=0x10000+((cp-0xd800)<<10)+(low-0xdc00);
+                }
+                else if(cp>=0xdc00 && cp<=0xdfff)return false;
+                if(cp<0x80)out+=static_cast<char>(cp);
+                else if(cp<0x800){out+=static_cast<char>(0xc0|(cp>>6));out+=static_cast<char>(0x80|(cp&0x3f));}
+                else if(cp<0x10000){out+=static_cast<char>(0xe0|(cp>>12));out+=static_cast<char>(0x80|((cp>>6)&0x3f));out+=static_cast<char>(0x80|(cp&0x3f));}
+                else {out+=static_cast<char>(0xf0|(cp>>18));out+=static_cast<char>(0x80|((cp>>12)&0x3f));out+=static_cast<char>(0x80|((cp>>6)&0x3f));out+=static_cast<char>(0x80|(cp&0x3f));}
+                break;
+            }
             default: out += ch; break;
             }
             escaping = false;
@@ -564,7 +587,7 @@ STDMETHODIMP UclTextService::OnPopContext(ITfContext*)
             if (_threadMgr && SUCCEEDED(_threadMgr->GetFocus(&docMgr)))
             {
                 UpdateFocusContext(docMgr);
-                docMgr->Release();
+                if (docMgr) docMgr->Release();
             }
         }
     }
@@ -811,6 +834,7 @@ HRESULT UclTextService::UpdateComposition(ITfContext* context,TfEditCookie ec,co
     if(!context || request.empty())return E_INVALIDARG;
     wchar_t command=request[0];
     std::wstring text=request.substr(1);
+    if(command==L'I')return InsertText(context,ec,text);
 
     LONG cursor=-1,start=-1,end=-1;
     if(command==L'U' || command==L'B')
@@ -1160,7 +1184,7 @@ std::string UclTextService::HandlePipeRequest(const std::string& request)
             ? "{\"ok\":true,\"active\":true,\"has_context\":true}\n"
             : "{\"ok\":true,\"active\":true,\"has_context\":false}\n";
     }
-    if (cmd == "compose_begin" || cmd == "compose_update" || cmd == "compose_commit" || cmd == "compose_cancel")
+    if (cmd == "compose_begin" || cmd == "compose_update" || cmd == "compose_commit" || cmd == "compose_cancel" || cmd == "insert")
     {
         std::string textUtf8;
         if (cmd!="compose_cancel" && !ExtractJsonString(request, "text", textUtf8))
@@ -1178,7 +1202,7 @@ std::string UclTextService::HandlePipeRequest(const std::string& request)
             }
             else
             {
-                std::wstring text=std::wstring(1,cmd=="compose_begin"?L'B':cmd=="compose_update"?L'U':cmd=="compose_commit"?L'C':L'X')+Utf8ToWide(textUtf8);
+                std::wstring text=std::wstring(1,cmd=="compose_begin"?L'B':cmd=="compose_update"?L'U':cmd=="compose_commit"?L'C':cmd=="insert"?L'I':L'X')+Utf8ToWide(textUtf8);
                 auto* requestState=new(std::nothrow) PendingEdit(text);
                 if(!requestState || !requestState->eventHandle)
                 {

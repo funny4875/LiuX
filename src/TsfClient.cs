@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Concurrent;
 using System.IO;
 using System.IO.Pipes;
@@ -12,42 +12,49 @@ internal sealed class TsfClient : IDisposable
     sealed class Request
     {
         public int ProcessId;
+        public int Session;
         public string Command;
         public string Text;
         public Action<bool> Completion;
+        public Action Send;
     }
     readonly BlockingCollection<Request> queue=new BlockingCollection<Request>(128);
     readonly Thread worker;
-    readonly Action<string> onError;
+    readonly Action<int,string> onError;
     readonly JavaScriptSerializer serializer=new JavaScriptSerializer();
-    int failed;
+    int failedSession=-1;
 
-    public TsfClient(Action<string> reportError)
+    public TsfClient(Action<int,string> reportError)
     {
         onError=reportError;
         worker=new Thread(Run){IsBackground=true,Name="TSF composition transport"};
         worker.Start();
     }
-    public bool Failed {get{return Volatile.Read(ref failed)!=0;}}
-    public bool Enqueue(int processId,string command,string text,Action<bool> completion=null)
+    public bool Enqueue(int processId,int session,string command,string text,Action<bool> completion=null)
     {
-        if(processId<=0 || Volatile.Read(ref failed)!=0)return false;
-        if(!queue.TryAdd(new Request{ProcessId=processId,Command=command,Text=text,Completion=completion}))
+        if(processId<=0)return false;
+        if(!queue.TryAdd(new Request{ProcessId=processId,Session=session,Command=command,Text=text,Completion=completion}))
         {
-            Fail("組字連線忙碌，請取消後重試");
+            onError(session,"組字連線忙碌，請重試");
             return false;
         }
         return true;
     }
-    void Fail(string error)
+    public bool EnqueueSend(Action send)
     {
-        if(Interlocked.Exchange(ref failed,1)==0)onError(error);
+        return queue.TryAdd(new Request{Send=send});
     }
     void Run()
     {
         foreach(Request request in queue.GetConsumingEnumerable())
         {
-            if(Volatile.Read(ref failed)!=0){if(request.Completion!=null)request.Completion(false);continue;}
+            if(request.Send!=null)
+            {
+                try{request.Send();}catch(Exception){}
+                continue;
+            }
+            if(request.Session==failedSession && request.Command!="compose_cancel")
+            {if(request.Completion!=null)request.Completion(false);continue;}
             try
             {
                 using(var pipe=new NamedPipeClientStream(".","liux_tsf_"+request.ProcessId,PipeDirection.InOut,PipeOptions.Asynchronous))
@@ -69,10 +76,14 @@ internal sealed class TsfClient : IDisposable
                 }
                 if(request.Completion!=null)request.Completion(true);
             }
-            catch(Exception exception)
+            catch(Exception)
             {
                 if(request.Completion!=null)request.Completion(false);
-                Fail("組字連線失敗："+exception.Message);
+                if(request.Command!="compose_cancel" && failedSession!=request.Session)
+                {
+                    failedSession=request.Session;
+                    onError(request.Session,"文字服務暫時無法連接，請重試");
+                }
             }
         }
     }
