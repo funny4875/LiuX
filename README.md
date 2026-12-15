@@ -4,6 +4,14 @@
 
 Windows x64 繁體中文輸入法，結合蝦米碼表查字與可在文件內編輯的注音組字。
 
+## XLiu 與碼表取得連結
+
+- [偽．蝦米 XLiu 原作者下載頁](https://vmliu.xyz/xliu/download.htm)：提供 XLiu 程式及說明。經檢查，Dev 0914 ZIP 只有程式與說明，**未包含** `XLiu.ini` 或四份 `liu-uni*.tab`。
+- [行易嘸蝦米官方試用版下載頁](https://boshiamy.com/download_trial.php)：可依官方條款取得試用版；試用版是否包含與 LiuX 相容的四份碼表，以及其使用限制，請向官方確認。
+- 已取得正版的使用者可檢查嘸蝦米安裝目錄或 `C:\Windows\System32`、`C:\Windows\SysWOW64`，將可用的 `liu-uni.tab`、`liu-uni2.tab`、`liu-uni3.tab`、`liu-uni4.tab` 複製到桌面 `XLiu` 資料夾。只有 `liu-uni.tab` 時仍可使用繁體模式；其他三份供額外語言模式使用。
+
+`XLiu.ini` 是偽蝦米的個人設定檔，LiuX 不讀取它，也不需要它啟動；個人建置可保留既有檔案。請勿將私人設定檔公開上傳。
+
 ## 安裝與操作
 
 執行 LiuX-0.9.11-x64.msi，完成安裝後開啟桌面或開始功能表的 LiuX。升級系統層級安裝時可能需要系統管理員權限。公開安裝包不含嘸蝦米碼表；首次使用需自行提供合法取得的碼表。程式會尋找桌面的 XLiu 資料夾，也可以自行選取。從舊版切換時先結束原有輸入列。LiuX 沿用原有本機練習紀錄與選字偏好。
