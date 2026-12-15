@@ -1,4 +1,4 @@
-# LiuX 0.9.10
+# LiuX 0.9.11
 
 ![LiuX 圖示](assets/LiuX-preview.png)
 
@@ -6,7 +6,7 @@ Windows x64 繁體中文輸入法，結合蝦米碼表查字與可在文件內�
 
 ## 安裝與操作
 
-執行 LiuX-0.9.10-x64.msi，完成安裝後開啟桌面或開始功能表的 LiuX。升級系統層級安裝時可能需要系統管理員權限。首次使用需自備合法取得的 XLiu 碼表。程式會尋找桌面的 XLiu 資料夾，也可以自行選取。從舊版切換時先結束原有輸入列。LiuX 沿用原有本機練習紀錄與選字偏好。
+執行 LiuX-0.9.11-x64.msi，完成安裝後開啟桌面或開始功能表的 LiuX。升級系統層級安裝時可能需要系統管理員權限。公開安裝包不含嘸蝦米碼表；首次使用需自行提供合法取得的碼表。程式會尋找桌面的 XLiu 資料夾，也可以自行選取。從舊版切換時先結束原有輸入列。LiuX 沿用原有本機練習紀錄與選字偏好。
 
 | 按鍵 | 功能 |
 | --- | --- |
@@ -14,6 +14,7 @@ Windows x64 繁體中文輸入法，結合蝦米碼表查字與可在文件內�
 | 蝦米模式空白鍵 | 選目前候選頁的第 0 個字 |
 | 蝦米模式 v、r、s、f | 接在蝦米碼後選第 1、2、3、4 個候選字，再按空白送出。例如 `hov`＋空白輸出「者」 |
 | 蝦米模式數字鍵、Page Up／Page Down | 選候選字、切換候選頁 |
+| 中文模式單按 `'` | 輸出頓號「、」 |
 | 蝦米模式 `,`、`.`、`..` 後按空白 | 分別輸入「，」、「。」、「：」 |
 | 注音 Ctrl+標點 | Ctrl+,、Ctrl+.、Ctrl+'、Ctrl+; 分別輸出「，」「。」「、」「；」，Ctrl+Shift+;、/、1 輸出「：」「？」「！」；Shift+符號鍵輸出半形符號 |
 | 注音模式的聲調鍵、空白鍵 | 結束音節，第一聲用空白，可繼續打下一個音節 |
@@ -43,7 +44,7 @@ GitHub 可貼上檔案頁面連結並按「解析連結」，也可直接填入�
 
 ## 建置
 
-需要 64 位元 Windows、.NET Framework 4.x 的 csc、LLVM-MinGW x86_64 C++ 編譯器與 WiX 5。執行 PowerShell 命令 ./build.ps1，可用 -Compiler 指定 LLVM-MinGW 編譯器路徑。MSI 和執行檔會在 dist 資料夾。
+需要 64 位元 Windows、.NET Framework 4.x 的 csc、LLVM-MinGW x86_64 C++ 編譯器與 WiX 5。執行 PowerShell 命令 ./build.ps1，可用 -Compiler 指定 LLVM-MinGW 編譯器路徑。預設產生不含碼表的公開安裝包；合法持有者可加 -BundleTables，在自己的電腦製作內含碼表的自用版，並以 -TableDirectory 指定含四份碼表與 XLiu.ini 的目錄。XLiu.ini 僅隨附給 XLiu 相容用途，LiuX 的設定另行管理。MSI 和執行檔會在 dist 資料夾。
 
 [開發紀錄](docs/開發紀錄.md) · [下載版本](https://github.com/funny4875/LiuX/releases)
 
