@@ -19,6 +19,7 @@ internal static class Tables
     const string Alphabet = " abcdefghijklmnopqrstuvwxyz,.'[]";
     public static Dictionary<string,List<char>> Read(string file)
     {
+        if(file.EndsWith(".dict.yaml",StringComparison.OrdinalIgnoreCase))return ReadRime(file);
         byte[] bytes = File.ReadAllBytes(file);
         if (bytes.Length < 2050) throw new InvalidDataException("碼表不完整");
         Func<int,int> word = address => BitConverter.ToUInt16(bytes,address);
@@ -43,6 +44,25 @@ internal static class Tables
                 list.Add((char)((upper<<14) | (entry&16383)));
             }
         }
+        return table;
+    }
+    static Dictionary<string,List<char>> ReadRime(string file)
+    {
+        var table=new Dictionary<string,List<char>>();
+        bool entries=false;
+        foreach(string line in File.ReadLines(file,Encoding.UTF8))
+        {
+            if(!entries){if(line.Trim()=="...")entries=true;continue;}
+            if(line.Length==0 || line[0]=='#')continue;
+            string[] fields=line.Split('\t');
+            if(fields.Length<2)continue;
+            string word=fields[0].Trim(),code=fields[1].Trim().TrimStart('~').ToLowerInvariant();
+            if(word.Length!=1 || char.IsSurrogate(word[0]) || code.Length<1 || code.Length>4 || code.Any(c=>Alphabet.IndexOf(c)<=0))continue;
+            List<char> candidates;
+            if(!table.TryGetValue(code,out candidates))table[code]=candidates=new List<char>();
+            if(!candidates.Contains(word[0]))candidates.Add(word[0]);
+        }
+        if(table.Count==0)throw new InvalidDataException("Rime 碼表沒有可用資料。");
         return table;
     }
 }
@@ -316,7 +336,7 @@ internal sealed class InputBar : Form
         [FieldOffset(24)] public IntPtr extraInfo;
     }
     [DllImport("user32",SetLastError=true)] static extern uint SendInput(uint count,NativeInput[] input,int size);
-    readonly string[] files={"liu-uni.tab","liu-uni2.tab","liu-uni3.tab","liu-uni4.tab"};
+    readonly string[] files;
     readonly string[] modes={"繁體","簡體","打繁出簡","日文"};
     readonly NotifyIcon tray=new NotifyIcon();
     readonly Label status=new Label();
@@ -361,6 +381,8 @@ internal sealed class InputBar : Form
     public InputBar(string directory)
     {
         folder=directory;
+        bool rime=File.Exists(Path.Combine(folder,"liur_Trad.dict.yaml"));
+        files=rime?new[]{"liur_Trad.dict.yaml","liur_TradToSimp.dict.yaml","liur_TradToSimp.dict.yaml","liur_Japan.dict.yaml"}:new[]{"liu-uni.tab","liu-uni2.tab","liu-uni3.tab","liu-uni4.tab"};
         string legacyBox=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),"XLiu","liu.box");
         boxSettings=BoxSettings.Load(dataDirectory,File.Exists(legacyBox)?legacyBox:Path.Combine(dataDirectory,"liu.box"));
         table=Tables.Read(Path.Combine(folder,files[0]));
@@ -378,7 +400,7 @@ internal sealed class InputBar : Form
             }));
         });
         callback=OnKey;
-        Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath); Text="LiuX 0.9.11"; TopMost=true; FormBorderStyle=FormBorderStyle.None;
+        Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath); Text="LiuX 0.9.14"; TopMost=true; FormBorderStyle=FormBorderStyle.None;
         ShowInTaskbar=true;
         StartPosition=FormStartPosition.Manual;
         AutoScaleMode=AutoScaleMode.None;
@@ -428,7 +450,7 @@ internal sealed class InputBar : Form
             transparency.DropDownItems.Add(percent+"%",null,(s,e)=>Opacity=selected/100.0);
         }
         menu.Items.Add(transparency);
-        menu.Items.Add("LiuX 0.9.11").Enabled=false; menu.Items.Add("開啟 liu.box",null,(s,e)=>{
+        menu.Items.Add("LiuX 0.9.14").Enabled=false; menu.Items.Add("開啟 liu.box",null,(s,e)=>{
             try {Process.Start("notepad.exe","\""+boxSettings.LocalPath+"\"");}
             catch(Exception ex){MessageBox.Show(ex.Message);}
         });
@@ -520,7 +542,7 @@ internal sealed class InputBar : Form
                     client.Encoding=Encoding.UTF8;
                     var json=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(client.DownloadString("https://api.github.com/repos/funny4875/LiuX/releases/latest"));
                     Version latest;Uri address;string filename;
-                    if(UpdateDetails.Find(json,new Version(0,9,11),out latest,out address,out filename))
+                    if(UpdateDetails.Find(json,new Version(0,9,13),out latest,out address,out filename))
                     {
                         if(IsDisposed || !IsHandleCreated)return;
                         BeginInvoke((Action)(()=>{
@@ -1028,10 +1050,13 @@ internal sealed class InputBar : Form
         {
             if(!first)return;
             Application.EnableVisualStyles();
-            string dir=AppDomain.CurrentDomain.BaseDirectory;
-            if(!File.Exists(Path.Combine(dir,"liu-uni.tab")))
+            string userData=Environment.GetEnvironmentVariable("LIUINPUT_DATA_DIR") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"LiuInput");
+            string dir=Path.Combine(userData,"RimeTables");
+            if(!File.Exists(Path.Combine(dir,"liur_Trad.dict.yaml")))dir=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"RimeTables");
+            if(!File.Exists(Path.Combine(dir,"liur_Trad.dict.yaml")))dir=AppDomain.CurrentDomain.BaseDirectory;
+            if(!File.Exists(Path.Combine(dir,"liu-uni.tab")) && !File.Exists(Path.Combine(dir,"liur_Trad.dict.yaml")))
                 dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),"XLiu");
-            if(!File.Exists(Path.Combine(dir,"liu-uni.tab")))
+            if(!File.Exists(Path.Combine(dir,"liu-uni.tab")) && !File.Exists(Path.Combine(dir,"liur_Trad.dict.yaml")))
             {
                 using(var picker=new FolderBrowserDialog{Description="選擇含有 liu-uni.tab 的資料夾"})
                 {if(picker.ShowDialog()!=DialogResult.OK)return;dir=picker.SelectedPath;}

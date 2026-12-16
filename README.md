@@ -1,8 +1,18 @@
-# LiuX 0.9.11
+# LiuX 0.9.14
 
 ![LiuX 圖示](assets/LiuX-preview.png)
 
 Windows x64 繁體中文輸入法，結合蝦米碼表查字與可在文件內編輯的注音組字。
+
+## 第三方 Rime 碼表
+
+LiuX 也能直接讀取 Rime 格式碼表。公開安裝版隨附第三方 Rime 碼表，可用 `-BundleRime -RimeDirectory <碼表目錄>` 建置；預設優先讀取 `%LOCALAPPDATA%\LiuInput\RimeTables`，其次讀取安裝目錄的 `RimeTables`，再尋找原 `liu-uni.tab`。本次使用的第三方來源為 [Rime 蝦米方案](https://github.com/hsuanyi-chou/rime-liur)，與官方碼表不同，候選順序可能不同，來源的碼表再散布授權尚未確認。
+
+第三方繁體與日文碼表分別使用 `liur_Trad.dict.yaml`、`liur_Japan.dict.yaml`；簡體與打繁出簡模式均使用 `liur_TradToSimp.dict.yaml`，兩種模式暫時共用同一份轉換表。現階段只輸出基本多文種平面（BMP）的單字，並忽略多字詞、超過四碼或本程式無法輸入的代碼。
+
+## 版權與商標聲明
+
+隨附的 Rime 碼表為第三方重製版本，來源及版本記載於安裝目錄的 `RimeTables/RimeTable-source.txt`。來源未明確標示碼表的再散布授權，本聲明只標示來源，並不主張已取得授權。嘸蝦米是行易有限公司的商標與產品；LiuX 為獨立第三方程式，與行易有限公司無關，亦非官方版本。
 
 ## XLiu 與碼表取得連結
 
@@ -14,7 +24,7 @@ Windows x64 繁體中文輸入法，結合蝦米碼表查字與可在文件內�
 
 ## 安裝與操作
 
-執行 LiuX-0.9.11-x64.msi，完成安裝後開啟桌面或開始功能表的 LiuX。升級系統層級安裝時可能需要系統管理員權限。公開安裝包不含嘸蝦米碼表；首次使用需自行提供合法取得的碼表。程式會尋找桌面的 XLiu 資料夾，也可以自行選取。從舊版切換時先結束原有輸入列。LiuX 沿用原有本機練習紀錄與選字偏好。
+執行 LiuX-0.9.14-x64.msi，完成安裝後開啟桌面或開始功能表的 LiuX。升級系統層級安裝時可能需要系統管理員權限。公開安裝包隨附第三方重製碼表，無須另行準備官方碼表。程式會尋找桌面的 XLiu 資料夾，也可以自行選取。從舊版切換時先結束原有輸入列。LiuX 沿用原有本機練習紀錄與選字偏好。
 
 | 按鍵 | 功能 |
 | --- | --- |
@@ -52,7 +62,7 @@ GitHub 可貼上檔案頁面連結並按「解析連結」，也可直接填入�
 
 ## 建置
 
-需要 64 位元 Windows、.NET Framework 4.x 的 csc、LLVM-MinGW x86_64 C++ 編譯器與 WiX 5。執行 PowerShell 命令 ./build.ps1，可用 -Compiler 指定 LLVM-MinGW 編譯器路徑。預設產生不含碼表的公開安裝包；合法持有者可加 -BundleTables，在自己的電腦製作內含碼表的自用版，並以 -TableDirectory 指定含四份碼表與 XLiu.ini 的目錄。XLiu.ini 僅隨附給 XLiu 相容用途，LiuX 的設定另行管理。MSI 和執行檔會在 dist 資料夾。
+需要 64 位元 Windows、.NET Framework 4.x 的 csc、LLVM-MinGW x86_64 C++ 編譯器與 WiX 5。執行 PowerShell 命令 ./build.ps1，可用 -Compiler 指定 LLVM-MinGW 編譯器路徑。預設產生不含碼表的安裝包；加上 -BundleRime 和 -RimeDirectory 可製作隨附第三方碼表的版本。合法持有者可加 -BundleTables，在自己的電腦製作內含碼表的自用版，並以 -TableDirectory 指定含四份碼表與 XLiu.ini 的目錄。XLiu.ini 僅隨附給 XLiu 相容用途，LiuX 的設定另行管理。MSI 和執行檔會在 dist 資料夾。
 
 [開發紀錄](docs/開發紀錄.md) · [下載版本](https://github.com/funny4875/LiuX/releases)
 

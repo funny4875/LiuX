@@ -1,5 +1,5 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-<Package Name="LiuX" Manufacturer="LiuX" Version="0.9.11" UpgradeCode="663504B6-E664-440B-B102-C84784A8F05A" Scope="perMachine">
+<Package Name="LiuX" Manufacturer="LiuX" Version="0.9.14" UpgradeCode="663504B6-E664-440B-B102-C84784A8F05A" Scope="perMachine">
 <MajorUpgrade DowngradeErrorMessage="A newer LiuX is installed."/><MediaTemplate EmbedCab="yes"/>
 <Icon Id="LiuIcon" SourceFile="assets/LiuX.ico"/><Property Id="ARPPRODUCTICON" Value="LiuIcon"/>
 <StandardDirectory Id="DesktopFolder"/><StandardDirectory Id="ProgramMenuFolder"/>
@@ -12,6 +12,14 @@
 <Component Id="LiuTable4"><File Source="dist/liu-uni4.tab"/></Component>
 <Component Id="XLiuSettings"><File Source="dist/XLiu.ini"/></Component>
 <?endif?>
+<?if $(var.BundleRime) = 1 ?>
+<Directory Id="RimeTables" Name="RimeTables">
+<Component Id="RimeAttribution"><File Source="licenses/RimeTable-source.txt"/></Component>
+<Component Id="RimeTrad"><File Source="dist/rime/liur_Trad.dict.yaml"/></Component>
+<Component Id="RimeSimplified"><File Source="dist/rime/liur_TradToSimp.dict.yaml"/></Component>
+<Component Id="RimeJapanese"><File Source="dist/rime/liur_Japan.dict.yaml"/></Component>
+</Directory>
+<?endif?>
 <Component Id="Controller"><File Source="dist/ProfileControl.dll"/></Component>
 <Component Id="Bridge"><File Source="dist/LiuX.Tsf.dll" SelfRegCost="1"/></Component>
 <Component Id="DataLicense"><File Source="licenses/McBopomofo.txt"/></Component>
@@ -19,5 +27,5 @@
 <Component Id="ChewingData"><File Source="data/ChewingCommon.txt"/></Component>
 <Component Id="BridgeLicense"><File Source="licenses/UclLiu-MIT.txt"/></Component>
 </Directory></StandardDirectory>
-<Feature Id="Main"><ComponentRef Id="App"/><?if $(var.BundleTables) = 1 ?><ComponentRef Id="LiuTable1"/><ComponentRef Id="LiuTable2"/><ComponentRef Id="LiuTable3"/><ComponentRef Id="LiuTable4"/><ComponentRef Id="XLiuSettings"/><?endif?><ComponentRef Id="Controller"/><ComponentRef Id="Bridge"/><ComponentRef Id="DataLicense"/><ComponentRef Id="ChewingLicense"/><ComponentRef Id="ChewingData"/><ComponentRef Id="BridgeLicense"/></Feature>
+<Feature Id="Main"><ComponentRef Id="App"/><?if $(var.BundleTables) = 1 ?><ComponentRef Id="LiuTable1"/><ComponentRef Id="LiuTable2"/><ComponentRef Id="LiuTable3"/><ComponentRef Id="LiuTable4"/><ComponentRef Id="XLiuSettings"/><?endif?><?if $(var.BundleRime) = 1 ?><ComponentRef Id="RimeAttribution"/><ComponentRef Id="RimeTrad"/><ComponentRef Id="RimeSimplified"/><ComponentRef Id="RimeJapanese"/><?endif?><ComponentRef Id="Controller"/><ComponentRef Id="Bridge"/><ComponentRef Id="DataLicense"/><ComponentRef Id="ChewingLicense"/><ComponentRef Id="ChewingData"/><ComponentRef Id="BridgeLicense"/></Feature>
 </Package></Wix>
