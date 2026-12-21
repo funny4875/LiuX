@@ -400,7 +400,7 @@ internal sealed class InputBar : Form
             }));
         });
         callback=OnKey;
-        Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath); Text="LiuX 0.9.14"; TopMost=true; FormBorderStyle=FormBorderStyle.None;
+        Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath); Text="LiuX 0.9.15"; TopMost=true; FormBorderStyle=FormBorderStyle.None;
         ShowInTaskbar=true;
         StartPosition=FormStartPosition.Manual;
         AutoScaleMode=AutoScaleMode.None;
@@ -450,7 +450,7 @@ internal sealed class InputBar : Form
             transparency.DropDownItems.Add(percent+"%",null,(s,e)=>Opacity=selected/100.0);
         }
         menu.Items.Add(transparency);
-        menu.Items.Add("LiuX 0.9.14").Enabled=false; menu.Items.Add("開啟 liu.box",null,(s,e)=>{
+        menu.Items.Add("LiuX 0.9.15").Enabled=false; menu.Items.Add("開啟 liu.box",null,(s,e)=>{
             try {Process.Start("notepad.exe","\""+boxSettings.LocalPath+"\"");}
             catch(Exception ex){MessageBox.Show(ex.Message);}
         });
@@ -520,6 +520,10 @@ internal sealed class InputBar : Form
             SetWindowPos(Handle,IntPtr.Zero,x,Top,total,status.Height,0x14);
         }
     }
+    protected override CreateParams CreateParams
+    {
+        get {var parameters=base.CreateParams;parameters.ExStyle|=0x08000000;return parameters;}
+    }
     protected override bool ShowWithoutActivation {get{return true;}}
     protected override void OnShown(EventArgs e)
     {
@@ -542,7 +546,7 @@ internal sealed class InputBar : Form
                     client.Encoding=Encoding.UTF8;
                     var json=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(client.DownloadString("https://api.github.com/repos/funny4875/LiuX/releases/latest"));
                     Version latest;Uri address;string filename;
-                    if(UpdateDetails.Find(json,new Version(0,9,13),out latest,out address,out filename))
+                    if(UpdateDetails.Find(json,new Version(0,9,15),out latest,out address,out filename))
                     {
                         if(IsDisposed || !IsHandleCreated)return;
                         BeginInvoke((Action)(()=>{
@@ -569,7 +573,7 @@ internal sealed class InputBar : Form
     {
         if(inline.Active || inlineOpen)CancelInline();
         enabled=!enabled; ResetContext(); Clear();
-        WindowState=enabled?FormWindowState.Normal:FormWindowState.Minimized;
+        if(enabled)Show();else Hide();
     }
     protected override void WndProc(ref Message m)
     {
@@ -914,7 +918,7 @@ internal sealed class InputBar : Form
             else {switch(key){case 186:return '：';case 191:return '？';case 49:return '！';case 219:return '｛';case 221:return '｝';}}
             return '\0';
         }
-        if(!shift)return key==222?'、':'\0';
+        if(!shift){switch(key){case 222:return '、';case 219:return '「';case 221:return '」';default:return '\0';}}
         const string shiftedDigits=")!@#$%^&*(";
         if(key>=48 && key<=57)return shiftedDigits[key-48];
         switch(key){case 188:return '<';case 190:return '>';case 191:return '?';case 186:return ':';case 222:return '\"';case 219:return '{';case 221:return '}';case 220:return '|';case 192:return '~';case 189:return '_';case 187:return '+';default:return '\0';}
@@ -972,8 +976,8 @@ internal sealed class InputBar : Form
         if(pid==processId && foreground!=Handle && !IsOwnTextFocus())return false;
         if(english)return HandleEnglish(key);
         if(zhuyin)return HandleZhuyin(key);
-        if(key==222 && !Down(Keys.ShiftKey))
-        {if(buffer.Length>0)Clear();if(!SendLiuCharacter('、')){notice="送字失敗";RefreshBar();}return true;}
+        if((key==222 || key==219 || key==221) && !Down(Keys.ShiftKey))
+        {if(buffer.Length>0)Clear();if(!SendLiuCharacter(key==222?'、':key==219?'「':'」')){notice="送字失敗";RefreshBar();}return true;}
         if(buffer.Length>0 && key==40 && !Down(Keys.ShiftKey))
         {
             var found=Candidates();if(found!=null && found.Count>0){choosing=true;page=0;notice="";}else notice="無候選";
