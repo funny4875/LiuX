@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -336,6 +336,7 @@ internal sealed class InputBar : Form
         [FieldOffset(24)] public IntPtr extraInfo;
     }
     [DllImport("user32",SetLastError=true)] static extern uint SendInput(uint count,NativeInput[] input,int size);
+    SpecialCodes specialCodes;
     readonly string[] files;
     readonly string[] modes={"繁體","簡體","打繁出簡","日文"};
     readonly NotifyIcon tray=new NotifyIcon();
@@ -389,6 +390,7 @@ internal sealed class InputBar : Form
         BuildLiuPrefixes();
         languageModel=new LanguageModel(dataDirectory);
         wordStore=new WordStore(dataDirectory);
+        try { specialCodes=new SpecialCodes(dataDirectory); } catch(Exception ex) { MessageBox.Show("特別碼載入失敗："+ex.Message); specialCodes=new SpecialCodes(dataDirectory,false); }
         ReloadWords();
         inline=new InlineComposition(
             code=>{List<string> words;return zhuyinTable.TryGetValue(code,out words)?languageModel.Rank(code,words):null;},
@@ -400,7 +402,7 @@ internal sealed class InputBar : Form
             }));
         });
         callback=OnKey;
-        Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath); Text="LiuX 0.9.15"; TopMost=true; FormBorderStyle=FormBorderStyle.None;
+        Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath); Text="LiuX 0.9.16"; TopMost=true; FormBorderStyle=FormBorderStyle.None;
         ShowInTaskbar=true;
         StartPosition=FormStartPosition.Manual;
         AutoScaleMode=AutoScaleMode.None;
@@ -450,7 +452,7 @@ internal sealed class InputBar : Form
             transparency.DropDownItems.Add(percent+"%",null,(s,e)=>Opacity=selected/100.0);
         }
         menu.Items.Add(transparency);
-        menu.Items.Add("LiuX 0.9.15").Enabled=false; menu.Items.Add("開啟 liu.box",null,(s,e)=>{
+        menu.Items.Add("LiuX 0.9.16").Enabled=false; menu.Items.Add("開啟 liu.box",null,(s,e)=>{
             try {Process.Start("notepad.exe","\""+boxSettings.LocalPath+"\"");}
             catch(Exception ex){MessageBox.Show(ex.Message);}
         });
@@ -466,6 +468,11 @@ internal sealed class InputBar : Form
         menu.Items.Add("管理常用字詞",null,(s,e)=>{
             if(inline.Active || inlineOpen)CancelInline();
             using(var editor=new WordEditor(wordStore,()=>{ReloadWords();ResetContext();Clear();}))editor.ShowDialog();
+        });
+        menu.Items.Add("管理特別碼",null,(s,e)=>{
+            if(inline.Active || inlineOpen)CancelInline(); Clear();
+            try { using(var editor=new SpecialCodeEditor(specialCodes)) editor.ShowDialog(); }
+            finally { if(inline.Active || inlineOpen)CancelInline(); shiftGesture.Reset(); ResetContext(); Clear(); }
         });
         menu.Items.Add("切換蝦米／注音 (L;)",null,(s,e)=>SwitchInput());
         menu.Items.Add("切換輸入／直通 (Ctrl+Space / F11)",null,(s,e)=>Toggle());
@@ -546,7 +553,7 @@ internal sealed class InputBar : Form
                     client.Encoding=Encoding.UTF8;
                     var json=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(client.DownloadString("https://api.github.com/repos/funny4875/LiuX/releases/latest"));
                     Version latest;Uri address;string filename;
-                    if(UpdateDetails.Find(json,new Version(0,9,15),out latest,out address,out filename))
+                    if(UpdateDetails.Find(json,new Version(0,9,16),out latest,out address,out filename))
                     {
                         if(IsDisposed || !IsHandleCreated)return;
                         BeginInvoke((Action)(()=>{
@@ -790,11 +797,19 @@ internal sealed class InputBar : Form
     }
     int SuffixSelection()
     {
-        if(buffer.Length<2 || table.ContainsKey(buffer) || liuPrefixes.Contains(buffer))return -1;
+        if(buffer.Length<2 || table.ContainsKey(buffer) || liuPrefixes.Contains(buffer) || specialCodes.HasPrefix(buffer))return -1;
         int offset=LiuSelection.SuffixOffset(buffer[buffer.Length-1]);List<char> list;
         return offset>=0 && table.TryGetValue(buffer.Substring(0,buffer.Length-1),out list) && offset<list.Count?offset:-1;
     }
-    List<char> Candidates(){List<char> list;if(table.TryGetValue(buffer,out list))return list;int suffix=SuffixSelection();return suffix>=0 && table.TryGetValue(buffer.Substring(0,buffer.Length-1),out list)?list:null;}
+    List<string> Candidates()
+    {
+        var result=new List<string>(); List<char> list;
+        if(buffer=="," || buffer=="." || buffer=="..") result.Add(buffer==","?"，":buffer=="."?"。":"：");
+        else if(table.TryGetValue(buffer,out list)) result.AddRange(list.Select(c=>c.ToString()));
+        else { int suffix=SuffixSelection(); if(suffix>=0 && table.TryGetValue(buffer.Substring(0,buffer.Length-1),out list)) result.AddRange(list.Select(c=>c.ToString())); }
+        result.AddRange(specialCodes.Find(buffer));
+        return result;
+    }
     void RefreshBar()
     {
         var words=Candidates();
@@ -889,15 +904,19 @@ internal sealed class InputBar : Form
         if(pid!=processId)return false;
         var info=new GuiInfo{size=Marshal.SizeOf(typeof(GuiInfo))};
         if(thread==0 || !GetGUIThreadInfo(thread,ref info))return false;
-        Control control=Control.FromHandle(info.focus);
-        return control is TextBoxBase && control.Enabled && !((TextBoxBase)control).ReadOnly;
+        Control control=Control.FromHandle(info.focus) ?? Control.FromChildHandle(info.focus);
+        var text=control as TextBoxBase;
+        if(text!=null)return text.Enabled && !text.ReadOnly;
+        var combo=control as ComboBox;
+        return combo!=null && combo.Enabled && combo.DropDownStyle!=ComboBoxStyle.DropDownList;
     }
     void OpenBox()
     {
         try { Process.Start("notepad.exe", "\""+boxSettings.LocalPath+"\""); }
         catch(Exception ex){MessageBox.Show(ex.Message,"LiuX");}
     }
-    bool SendLiuCharacter(char value)
+    bool SendLiuCharacter(char value) { return SendLiuText(value.ToString()); }
+    bool SendLiuText(string value)
     {
         IntPtr expectedWindow=targetWindow,expectedFocus=target;
         return tsf.EnqueueSend(()=>{
@@ -905,8 +924,9 @@ internal sealed class InputBar : Form
             uint process;uint thread=GetWindowThreadProcessId(expectedWindow,out process);
             var info=new GuiInfo{size=Marshal.SizeOf(typeof(GuiInfo))};
             if(thread!=0 && GetGUIThreadInfo(thread,ref info) && info.focus!=IntPtr.Zero && info.focus!=expectedFocus)return;
-            var inputs=new[]{new NativeInput{type=1,scan=value,flags=4,extraInfo=new IntPtr(0x4c4955)},new NativeInput{type=1,scan=value,flags=6,extraInfo=new IntPtr(0x4c4955)}};
-            if(SendInput(2,inputs,40)!=2 && IsHandleCreated && !IsDisposed)
+            var inputs=new List<NativeInput>();
+            foreach(char c in value) { inputs.Add(new NativeInput{type=1,scan=c,flags=4,extraInfo=new IntPtr(0x4c4955)}); inputs.Add(new NativeInput{type=1,scan=c,flags=6,extraInfo=new IntPtr(0x4c4955)}); }
+            if(SendInput((uint)inputs.Count,inputs.ToArray(),40)!=(uint)inputs.Count && IsHandleCreated && !IsDisposed)
                 BeginInvoke((Action)(()=>{notice="送字失敗";RefreshBar();}));
         });
     }
@@ -976,6 +996,11 @@ internal sealed class InputBar : Form
         if(pid==processId && foreground!=Handle && !IsOwnTextFocus())return false;
         if(english)return HandleEnglish(key);
         if(zhuyin)return HandleZhuyin(key);
+        char specialKey=SpecialCodeKey(key);
+        if(!choosing && specialKey!='\0' && specialCodes.HasPrefix(buffer+specialKey))
+        {
+            buffer+=specialKey; page=0; pendingLiuSelection=-1; pendingLiuKey='\0'; notice=""; RefreshBar(); return true;
+        }
         if((key==222 || key==219 || key==221) && !Down(Keys.ShiftKey))
         {if(buffer.Length>0)Clear();if(!SendLiuCharacter(key==222?'、':key==219?'「':'」')){notice="送字失敗";RefreshBar();}return true;}
         if(buffer.Length>0 && key==40 && !Down(Keys.ShiftKey))
@@ -1021,18 +1046,12 @@ internal sealed class InputBar : Form
         var words=Candidates();
         if(key==32 || (key>=48 && key<=57) || (key>=96 && key<=105))
         {
-            if(key==32 && (buffer=="," || buffer=="." || buffer==".."))
-            {
-                char symbol=buffer==","?'，':buffer=="."?'。':'：';
-                if(SendLiuCharacter(symbol))Clear();else {notice="送字失敗";RefreshBar();}
-                return true;
-            }
             int suffix=SuffixSelection();
             int n=key==32 && pendingLiuSelection>=0?pendingLiuSelection:key==32 && suffix>=0?page*10+suffix:page*10+(key==32?0:key>=96?key-96:key-48);
             if(words!=null && n<words.Count)
             {
-                char ch=words[n];
-                if(SendLiuCharacter(ch))Clear();else {notice="送字失敗";RefreshBar();}
+                string word=words[n];
+                if(SendLiuText(word))Clear();else {notice="送字失敗";RefreshBar();}
             }
             else if(key==32 && (words==null || words.Count==0))Clear();
             else {notice="無此候選";RefreshBar();}
@@ -1044,6 +1063,17 @@ internal sealed class InputBar : Form
         {pendingLiuSelection=-1;pendingLiuKey='\0';page=Math.Max(0,Math.Min((words==null?0:(words.Count-1)/10),page+(key==33?-1:1)));RefreshBar();return true;}
         if(key!=16 && key!=160 && key!=161)Clear();
         return false;
+    }
+    static char SpecialCodeKey(int key)
+    {
+        bool shift=Down(Keys.ShiftKey);
+        if(key>=65 && key<=90)return (char)('a'+key-65);
+        if(key>=48 && key<=57)return shift?")!@#$%^&*("[key-48]:(char)key;
+        if(key>=96 && key<=105)return (char)('0'+key-96);
+        const string lower=";=,-./`[\\]'", upper=":+<_>?~{|}\"";
+        int[] keys={186,187,188,189,190,191,192,219,220,221,222};
+        int index=Array.IndexOf(keys,key);
+        return index>=0?(shift?upper:lower)[index]:'\0';
     }
     [DllImport("ProfileControl.dll")] static extern int LiuActivate();
     [DllImport("ProfileControl.dll")] static extern int LiuRestore();

@@ -1,4 +1,4 @@
-param([string]$Compiler="x86_64-w64-mingw32-clang++.exe", [string]$TableDirectory=(Join-Path ([Environment]::GetFolderPath("Desktop")) "XLiu"), [switch]$BundleTables, [switch]$BundleRime, [string]$RimeDirectory="")
+﻿param([string]$Compiler="x86_64-w64-mingw32-clang++.exe", [string]$TableDirectory=(Join-Path ([Environment]::GetFolderPath("Desktop")) "XLiu"), [switch]$BundleTables, [switch]$BundleRime, [string]$RimeDirectory="")
 $ErrorActionPreference="Stop"
 Push-Location $PSScriptRoot
 try {
@@ -33,7 +33,7 @@ try {
  if($LASTEXITCODE){throw "Application build failed"}
  $bundleValue=if($BundleTables){"1"}else{"0"}
  $rimeValue=if($BundleRime){"1"}else{"0"}
- $packageName=if($BundleTables){"LiuX-0.9.15-personal-x64.msi"}elseif($BundleRime){"LiuX-0.9.15-x64.msi"}else{"LiuX-0.9.15-x64.msi"}
+ $packageName=if($BundleTables){"LiuX-0.9.16-personal-x64.msi"}elseif($BundleRime){"LiuX-0.9.16-x64.msi"}else{"LiuX-0.9.16-x64.msi"}
  wix build installer/LiuX.wxs -arch x64 -d "BundleTables=$bundleValue" -d "BundleRime=$rimeValue" -o (Join-Path "dist" $packageName)
  if($LASTEXITCODE){throw "MSI build failed"}
 } finally {Pop-Location}
